@@ -27,6 +27,7 @@ struct LandingView: View {
                 .padding(.horizontal)
         }
         .padding()
+        .accessibilityIdentifier("screen.home")
         .navigationTitle("KVNWEB")
     }
 }

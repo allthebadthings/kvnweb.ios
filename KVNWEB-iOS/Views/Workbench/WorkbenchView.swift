@@ -24,6 +24,7 @@ struct WorkbenchView: View {
             projectsSection
             trackerSection
         }
+        .accessibilityIdentifier("screen.workbench")
         .navigationTitle("Workbench")
         .refreshable { await loadAll() }
         .task { await loadAll() }

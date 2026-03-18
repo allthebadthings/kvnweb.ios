@@ -28,6 +28,7 @@ struct ChatListView: View {
                 .padding(.vertical, 4)
             }
         }
+        .accessibilityIdentifier("screen.chat")
         .navigationTitle("Messages")
     }
 
@@ -130,6 +131,7 @@ struct ChatDetailView: View {
 
             HStack {
                 TextField("Type a message...", text: $draft)
+                    .accessibilityIdentifier("chat.input")
                     .textFieldStyle(.roundedBorder)
                     .disabled(sending)
                 Button {

@@ -40,8 +40,11 @@
    - Latest iPhone simulator
    - At least one physical iPhone on local network
 2. Archive in Release configuration.
-3. Fix all blocking warnings/errors from Archive step.
-4. Validate app name displays as `KVNWEB` on device home screen.
+3. If `xcodebuild` is not available in your current shell/session, run these exact commands on a Mac with Xcode:
+   - `xcodebuild -project KVNWEB-iOS.xcodeproj -scheme KVNWEB-iOS -destination 'platform=iOS Simulator,name=iPhone 16' test`
+   - `xcodebuild -project KVNWEB-iOS.xcodeproj -scheme KVNWEB-iOS -configuration Release -destination 'generic/platform=iOS' archive -archivePath ./build/KVNWEB-iOS.xcarchive`
+4. Fix all blocking warnings/errors from Archive step.
+5. Validate app name displays as `KVNWEB` on device home screen.
 
 ## 6) App Store Connect + TestFlight
 1. Create app record (if not created) with matching bundle ID.
@@ -50,18 +53,40 @@
    - What to test
    - Contact email
    - Demo account notes (if needed)
+   - Export compliance
+   - App review notes for LAN/local-network usage
 4. Add internal testers and verify install.
 5. Run internal pass and log critical issues before external testing.
 
-## 7) Ship Pass Update (March 2026)
+## 7) Release Metadata + Placeholder Map
+1. Keep naming and version placeholders aligned:
+   - `Info.plist`:
+     - `CFBundleDisplayName = $(PRODUCT_NAME)`
+     - `CFBundleName = $(PRODUCT_NAME)`
+     - `CFBundleShortVersionString = $(MARKETING_VERSION)`
+     - `CFBundleVersion = $(CURRENT_PROJECT_VERSION)`
+   - Target build settings:
+     - `PRODUCT_NAME = KVNWEB` (or final ship name)
+     - `MARKETING_VERSION` + `CURRENT_PROJECT_VERSION` must match upload intent
+2. Keep endpoint defaults unchanged for MVP smoke validation:
+   - KVN API: `http://192.168.86.79:3001`
+   - AI API: `http://192.168.86.79:12350`
+
+## 8) Ship Pass Update (March 2026)
 Completed in this pass:
 1. Added persistent Local AI chat history across app relaunch using `Codable` + `UserDefaults`.
 2. Added structured API error decoding for both AI chat and KVN backend requests and surfaced status/message in existing UI error text.
 3. Improved loading/empty/error states in Workbench Projects, Workbench Tracker, and Project file viewer screens.
-4. Kept existing endpoint defaults unchanged:
+4. Added lightweight UI smoke tests for core flows:
+   - Launch/home render
+   - Tab switch to Chat, Workbench, Settings
+   - Open first chat thread and verify composer field
+5. Added release metadata placeholder map for app naming/version consistency.
+6. Kept existing endpoint defaults unchanged:
    - KVN API: `http://192.168.86.79:3001`
    - AI API: `http://192.168.86.79:12350`
 
 Remaining:
-1. Add lightweight UI test for core tab flows (Chat, Workbench, Settings).
-2. Run full archive/TestFlight validation after this pass on physical device and latest simulator.
+1. Run `xcodebuild test` + Release archive on macOS/Xcode and resolve any signing/runtime issues.
+2. Complete TestFlight upload + metadata fields in App Store Connect, then verify install with internal testers.
+3. Final physical-device LAN validation pass before external testing.

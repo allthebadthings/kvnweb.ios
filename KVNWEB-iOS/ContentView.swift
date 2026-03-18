@@ -15,6 +15,7 @@ struct ContentView: View {
             NavigationStack { SettingsView() }
                 .tabItem { Label("Settings", systemImage: "gear") }
         }
+        .accessibilityIdentifier("root.tabView")
         .tint(.indigo)
     }
 }

@@ -45,6 +45,7 @@ struct SettingsView: View {
                 Button("Save AI Endpoint") { APIConfig.setAIBaseURL(aiAPIText) }
             }
         }
+        .accessibilityIdentifier("screen.settings")
         .navigationTitle("Settings")
     }
 }

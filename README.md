@@ -30,6 +30,15 @@ This is a **separate iPhone app project** for KVNWEB, created under `KVNWEB-iOS/
 
 xcodebuild -project KVNWEB-iOS.xcodeproj -scheme KVNWEB-iOS -destination 'platform=iOS Simulator,name=iPhone 16' build
 
+## UI smoke tests (macOS)
+
+xcodebuild -project KVNWEB-iOS.xcodeproj -scheme KVNWEB-iOS -destination 'platform=iOS Simulator,name=iPhone 16' test
+
+## Release docs
+
+- `SHIP_CHECKLIST.md` for ship-pass status + blockers.
+- `TESTFLIGHT_METADATA.md` for upload metadata + naming/version placeholder checks.
+
 ## Next integration steps
 
 1. Wire chat to KVNWEB backend `/api/chat` and `/api/chat/history`
