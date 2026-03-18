@@ -2,7 +2,11 @@ import SwiftUI
 import UIKit
 
 struct ChatListView: View {
-    @State private var threadMessages: [String: [ChatMessage]] = [:]
+    @State private var threadMessages: [String: [ChatMessage]]
+
+    init() {
+        _threadMessages = State(initialValue: ChatHistoryStore.load())
+    }
 
     var body: some View {
         List(MockData.conversations) { convo in
@@ -30,11 +34,14 @@ struct ChatListView: View {
     private func messagesBinding(for conversation: Conversation) -> Binding<[ChatMessage]> {
         Binding(
             get: {
-                threadMessages[conversation.id.uuidString] ?? [
+                threadMessages[conversation.id] ?? [
                     .init(role: "assistant", text: "Connected. Send a message to your local model.")
                 ]
             },
-            set: { threadMessages[conversation.id.uuidString] = $0 }
+            set: {
+                threadMessages[conversation.id] = $0
+                ChatHistoryStore.save($0, for: conversation.id)
+            }
         )
     }
 }
@@ -196,10 +203,7 @@ struct ChatDetailView: View {
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
 
         let (data, response) = try await URLSession.shared.data(for: request)
-        guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
-            let status = (response as? HTTPURLResponse)?.statusCode ?? -1
-            throw NSError(domain: "chat", code: status, userInfo: [NSLocalizedDescriptionKey: "Model server error (\(status))"])
-        }
+        try APITransport.validate(response: response, data: data, fallbackMessage: "Model server request failed.", endpoint: "/v1/chat/completions")
 
         struct CompletionResponse: Codable {
             struct Choice: Codable {
@@ -211,5 +215,21 @@ struct ChatDetailView: View {
 
         let decoded = try JSONDecoder().decode(CompletionResponse.self, from: data)
         return decoded.choices.first?.message.content.trimmingCharacters(in: .whitespacesAndNewlines) ?? "No response text"
+    }
+}
+
+private enum ChatHistoryStore {
+    private static let key = "kvn.chat.threadMessages"
+
+    static func load() -> [String: [ChatMessage]] {
+        guard let data = UserDefaults.standard.data(forKey: key) else { return [:] }
+        return (try? JSONDecoder().decode([String: [ChatMessage]].self, from: data)) ?? [:]
+    }
+
+    static func save(_ messages: [ChatMessage], for conversationID: String) {
+        var allMessages = load()
+        allMessages[conversationID] = messages
+        guard let data = try? JSONEncoder().encode(allMessages) else { return }
+        UserDefaults.standard.set(data, forKey: key)
     }
 }

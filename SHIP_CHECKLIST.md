@@ -53,7 +53,15 @@
 4. Add internal testers and verify install.
 5. Run internal pass and log critical issues before external testing.
 
-## 7) Recommended Next Pass (Post-MVP)
-1. Add persistent chat history across app relaunch (`Codable` + local storage).
-2. Add structured error decoding for KVN/AI APIs (status code + response message).
-3. Add lightweight UI test for core tab flows (Chat, Workbench, Settings).
+## 7) Ship Pass Update (March 2026)
+Completed in this pass:
+1. Added persistent Local AI chat history across app relaunch using `Codable` + `UserDefaults`.
+2. Added structured API error decoding for both AI chat and KVN backend requests and surfaced status/message in existing UI error text.
+3. Improved loading/empty/error states in Workbench Projects, Workbench Tracker, and Project file viewer screens.
+4. Kept existing endpoint defaults unchanged:
+   - KVN API: `http://192.168.86.79:3001`
+   - AI API: `http://192.168.86.79:12350`
+
+Remaining:
+1. Add lightweight UI test for core tab flows (Chat, Workbench, Settings).
+2. Run full archive/TestFlight validation after this pass on physical device and latest simulator.

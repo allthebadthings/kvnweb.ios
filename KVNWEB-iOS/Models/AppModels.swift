@@ -1,7 +1,7 @@
 import Foundation
 
 struct Conversation: Identifiable {
-    let id = UUID()
+    let id: String
     let title: String
     let subtitle: String
     let symbol: String
@@ -31,14 +31,20 @@ struct ProjectFileResponse: Codable {
     let content: String
 }
 
-struct ChatMessage: Identifiable {
-    let id = UUID()
+struct ChatMessage: Identifiable, Codable, Equatable {
+    let id: String
     let role: String
     let text: String
+
+    init(id: String = UUID().uuidString, role: String, text: String) {
+        self.id = id
+        self.role = role
+        self.text = text
+    }
 }
 
 enum MockData {
     static let conversations: [Conversation] = [
-        .init(title: "Local AI", subtitle: "Qwen + Coder", symbol: "cpu"),
+        .init(id: "local-ai", title: "Local AI", subtitle: "Qwen + Coder", symbol: "cpu"),
     ]
 }

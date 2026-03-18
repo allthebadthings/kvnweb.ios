@@ -40,3 +40,65 @@ enum APIConfig {
         UserDefaults.standard.set(raw.trimmingCharacters(in: .whitespacesAndNewlines), forKey: aiAPIKey)
     }
 }
+
+struct APIError: LocalizedError {
+    let statusCode: Int?
+    let message: String
+    let endpoint: String?
+
+    var errorDescription: String? {
+        let base = statusCode.map { "\(message) (HTTP \($0))" } ?? message
+        guard let endpoint, !endpoint.isEmpty else { return base }
+        return "\(base) [\(endpoint)]"
+    }
+}
+
+enum APITransport {
+    static func validate(response: URLResponse, data: Data, fallbackMessage: String, endpoint: String? = nil) throws {
+        guard let http = response as? HTTPURLResponse else {
+            throw APIError(statusCode: nil, message: fallbackMessage, endpoint: endpoint)
+        }
+        guard (200...299).contains(http.statusCode) else {
+            let message = decodeMessage(from: data) ?? fallbackMessage
+            throw APIError(statusCode: http.statusCode, message: message, endpoint: endpoint)
+        }
+    }
+
+    private static func decodeMessage(from data: Data) -> String? {
+        guard !data.isEmpty else { return nil }
+
+        if let object = try? JSONSerialization.jsonObject(with: data), let dict = object as? [String: Any] {
+            for key in ["message", "error", "detail", "title"] {
+                if let value = extractText(from: dict[key]) { return value }
+            }
+            if let errors = dict["errors"] {
+                return extractText(from: errors)
+            }
+        }
+
+        if let raw = String(data: data, encoding: .utf8)?
+            .trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty {
+            return String(raw.prefix(220))
+        }
+        return nil
+    }
+
+    private static func extractText(from value: Any?) -> String? {
+        switch value {
+        case let text as String:
+            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty ? nil : trimmed
+        case let list as [String]:
+            let joined = list.joined(separator: ", ").trimmingCharacters(in: .whitespacesAndNewlines)
+            return joined.isEmpty ? nil : joined
+        case let dict as [String: Any]:
+            if let nested = extractText(from: dict["message"]) { return nested }
+            if let nested = extractText(from: dict["detail"]) { return nested }
+            if let nested = extractText(from: dict["error"]) { return nested }
+            if let nested = extractText(from: dict["title"]) { return nested }
+            return nil
+        default:
+            return nil
+        }
+    }
+}

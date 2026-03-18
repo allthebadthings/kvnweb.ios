@@ -5,7 +5,8 @@ struct WorkbenchView: View {
     @State private var todos: [TodoItem] = []
     @State private var newTodoText = ""
     @State private var selectedColumn = "all"
-    @State private var loadingInitial = false
+    @State private var projectsLoading = false
+    @State private var todosLoading = false
     @State private var projectsError = ""
     @State private var todosError = ""
     @State private var addInFlight = false
@@ -24,21 +25,22 @@ struct WorkbenchView: View {
             trackerSection
         }
         .navigationTitle("Workbench")
-        .refreshable { await loadAll(initial: false) }
-        .task { await loadAll(initial: true) }
+        .refreshable { await loadAll() }
+        .task { await loadAll() }
     }
 
     private var projectsSection: some View {
         Section("Projects") {
-            if loadingInitial && projects.isEmpty {
-                ProgressView("Loading projects...")
+            if projectsLoading && projects.isEmpty {
+                StatusStateView(icon: "folder.badge.questionmark", title: "Loading projects", message: "Syncing project list from KVN backend.")
             } else if !projectsError.isEmpty && projects.isEmpty {
-                Text(projectsError).foregroundStyle(.red)
-                Button("Retry") { Task { await loadProjectsOnly() } }
+                StatusStateView(icon: "exclamationmark.triangle", title: "Couldn't load projects", message: projectsError, tint: .red, actionTitle: "Retry") {
+                    Task { await loadProjectsOnly() }
+                }
             } else if projects.isEmpty {
-                Text("No projects available yet.")
-                    .foregroundStyle(.secondary)
-                Button("Refresh") { Task { await loadProjectsOnly() } }
+                StatusStateView(icon: "folder", title: "No projects yet", message: "Create a project in the backend and refresh.", actionTitle: "Refresh") {
+                    Task { await loadProjectsOnly() }
+                }
             } else {
                 ForEach(projects) { project in
                     NavigationLink {
@@ -51,6 +53,15 @@ struct WorkbenchView: View {
                                 .foregroundStyle(.secondary)
                         }
                         .padding(.vertical, 2)
+                    }
+                }
+                if projectsLoading {
+                    HStack(spacing: 8) {
+                        ProgressView()
+                            .controlSize(.small)
+                        Text("Refreshing projects...")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                     }
                 }
             }
@@ -76,17 +87,20 @@ struct WorkbenchView: View {
                     .disabled(newTodoText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || addInFlight)
             }
 
-            if !todosError.isEmpty {
+            if !todosError.isEmpty && !todos.isEmpty {
                 Text(todosError).foregroundStyle(.red)
                 Button("Retry Todos") { Task { await loadTodosOnly() } }
                     .font(.caption.weight(.semibold))
             }
 
-            if loadingInitial && todos.isEmpty {
-                ProgressView("Loading tracker...")
+            if todosLoading && todos.isEmpty {
+                StatusStateView(icon: "list.bullet.rectangle", title: "Loading tracker", message: "Syncing todo items from tracker API.")
+            } else if !todosError.isEmpty && todos.isEmpty {
+                StatusStateView(icon: "exclamationmark.triangle", title: "Couldn't load tracker", message: todosError, tint: .red, actionTitle: "Retry") {
+                    Task { await loadTodosOnly() }
+                }
             } else if filteredTodos.isEmpty {
-                Text(emptyTrackerText)
-                    .foregroundStyle(.secondary)
+                StatusStateView(icon: "checklist", title: "No tasks here", message: emptyTrackerText)
             } else {
                 ForEach(filteredTodos) { todo in
                     HStack {
@@ -124,6 +138,15 @@ struct WorkbenchView: View {
                     }
                     .padding(.vertical, 2)
                 }
+                if todosLoading {
+                    HStack(spacing: 8) {
+                        ProgressView()
+                            .controlSize(.small)
+                        Text("Refreshing tracker...")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
             }
         }
     }
@@ -147,9 +170,9 @@ struct WorkbenchView: View {
         }
     }
 
-    private func loadAll(initial: Bool) async {
-        if initial { loadingInitial = true }
-        defer { if initial { loadingInitial = false } }
+    private func loadAll() async {
+        projectsLoading = true
+        todosLoading = true
         projectsError = ""
         todosError = ""
 
@@ -161,16 +184,20 @@ struct WorkbenchView: View {
         } catch {
             projectsError = "Projects sync failed: \(error.localizedDescription)"
         }
+        projectsLoading = false
 
         do {
             todos = try await todosResult
         } catch {
             todosError = "Tracker sync failed: \(error.localizedDescription)"
         }
+        todosLoading = false
     }
 
     private func loadProjectsOnly() async {
         projectsError = ""
+        projectsLoading = true
+        defer { projectsLoading = false }
         do {
             projects = try await fetchProjects()
         } catch {
@@ -180,6 +207,8 @@ struct WorkbenchView: View {
 
     private func loadTodosOnly() async {
         todosError = ""
+        todosLoading = true
+        defer { todosLoading = false }
         do {
             todos = try await fetchTodos()
         } catch {
@@ -190,14 +219,14 @@ struct WorkbenchView: View {
     private func fetchProjects() async throws -> [ProjectSummary] {
         let request = try kvnRequest(path: "/api/projects")
         let (data, response) = try await URLSession.shared.data(for: request)
-        try validate(response)
+        try APITransport.validate(response: response, data: data, fallbackMessage: "Backend returned an error while loading projects.", endpoint: "/api/projects")
         return try JSONDecoder().decode(ProjectListResponse.self, from: data).projects
     }
 
     private func fetchTodos() async throws -> [TodoItem] {
         let request = try kvnRequest(path: "/api/todos")
         let (data, response) = try await URLSession.shared.data(for: request)
-        try validate(response)
+        try APITransport.validate(response: response, data: data, fallbackMessage: "Backend returned an error while loading todos.", endpoint: "/api/todos")
         return try JSONDecoder().decode([TodoItem].self, from: data)
     }
 
@@ -223,8 +252,8 @@ struct WorkbenchView: View {
             req.httpMethod = "POST"
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
             req.httpBody = try JSONSerialization.data(withJSONObject: ["text": text, "column": "received"])
-            let (_, response) = try await URLSession.shared.data(for: req)
-            try validate(response)
+            let (data, response) = try await URLSession.shared.data(for: req)
+            try APITransport.validate(response: response, data: data, fallbackMessage: "Could not create todo.", endpoint: "/api/todos")
             todos = try await fetchTodos()
         } catch {
             todos.removeAll { $0.id == optimistic.id }
@@ -255,8 +284,8 @@ struct WorkbenchView: View {
             req.httpMethod = "PATCH"
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
             req.httpBody = try JSONSerialization.data(withJSONObject: ["completed": !todo.completed])
-            let (_, response) = try await URLSession.shared.data(for: req)
-            try validate(response)
+            let (data, response) = try await URLSession.shared.data(for: req)
+            try APITransport.validate(response: response, data: data, fallbackMessage: "Could not update todo.", endpoint: "/api/todos/\(todo.id)")
             todos = try await fetchTodos()
         } catch {
             if let current = todos.firstIndex(where: { $0.id == previous.id }) {
@@ -274,13 +303,6 @@ struct WorkbenchView: View {
         var request = URLRequest(url: url)
         request.setValue(APIConfig.userId, forHTTPHeaderField: "x-user-id")
         return request
-    }
-
-    private func validate(_ response: URLResponse) throws {
-        guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
-            let status = (response as? HTTPURLResponse)?.statusCode ?? -1
-            throw NSError(domain: "api", code: status, userInfo: [NSLocalizedDescriptionKey: "Backend returned an error (\(status))"])
-        }
     }
 }
 
@@ -372,15 +394,46 @@ struct ProjectFileDetailView: View {
             var request = URLRequest(url: url)
             request.setValue(APIConfig.userId, forHTTPHeaderField: "x-user-id")
             let (data, response) = try await URLSession.shared.data(for: request)
-            guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
-                let status = (response as? HTTPURLResponse)?.statusCode ?? -1
-                throw NSError(domain: "api", code: status, userInfo: [NSLocalizedDescriptionKey: "Could not load file (\(status))"])
-            }
+            try APITransport.validate(
+                response: response,
+                data: data,
+                fallbackMessage: "Could not load project file.",
+                endpoint: "/api/projects/\(project)/\(file)"
+            )
             let decoded = try JSONDecoder().decode(ProjectFileResponse.self, from: data)
             content = decoded.content
         } catch {
             errorText = "File load failed: \(error.localizedDescription)"
             content = ""
         }
+    }
+}
+
+private struct StatusStateView: View {
+    let icon: String
+    let title: String
+    let message: String
+    var tint: Color = .secondary
+    var actionTitle: String?
+    var action: (() -> Void)?
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Image(systemName: icon)
+                .font(.title3)
+                .foregroundStyle(tint)
+            Text(title)
+                .font(.headline)
+            Text(message)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+            if let actionTitle, let action {
+                Button(actionTitle, action: action)
+                    .font(.subheadline.weight(.semibold))
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 8)
     }
 }
